@@ -1,0 +1,128 @@
+diff --git a/Sources/Search/App.swift b/Sources/Search/App.swift
+index c24ad21..620260d 100644
+--- a/Sources/Search/App.swift
++++ b/Sources/Search/App.swift
+@@ -1425,6 +1425,25 @@ struct ContentView: View {
+ 
+     var body: some View {
+         let _ = Bench.count("content")
++        observedWindow
++            .onChange(of: browser.fieldShowing) { _, showing in
++                if showing {
++                    DispatchQueue.main.async { browser.askFocus() }
++                } else {
++                    handBack()
++                }
++            }
++            .onChange(of: browser.activeID) { _, _ in handBack() }
++            .animation(Motion.settle, value: browser.welcoming)
++            .animation(Motion.settle, value: browser.newsShowing)
++            .animation(Motion.settle, value: browser.iphoneAsking)
++            .animation(Motion.settle, value: browser.reviewing)
++            .animation(Motion.settle, value: browser.styling)
++            .onAppear { startWindow() }
++    }
++
++    // Separate SwiftUI modifier chains so older compilers can type-check them.
++    private var layeredWindow: some View {
+         window_
+             // The column folded away, and out again at the edge (see Fold.swift).
+             .overlay(alignment: sideOnRight ? .trailing : .leading) {
+@@ -1490,6 +1509,10 @@ struct ContentView: View {
+             .overlay(alignment: .topTrailing) {
+                 if let job = browser.fileImport { ImportProgress(browser: browser, job: job) }
+             }
++    }
++
++    private var decoratedWindow: some View {
++        layeredWindow
+             .environment(\.tabShortcutNumbers, browser.tabShortcutNumbers)
+             // One gradient across the column, the bars and the ground alike.
+             .environment(\.windowRoom, windowRoom)
+@@ -1541,6 +1564,10 @@ struct ContentView: View {
+                 guard sideOnRight else { return }
+                 DispatchQueue.main.async { Lights.refresh(window); measureLights() }
+             }
++    }
++
++    private var observedWindow: some View {
++        decoratedWindow
+             // Stepping away to another app: macOS draws its own resting
+             // buttons, and on a light window they come out nearly white. Ours
+             // go on in their place until the app comes back.
+@@ -1622,31 +1649,19 @@ struct ContentView: View {
+                 resting?.isHidden = true
+                 browser.appBack()
+             }
+-            .onChange(of: browser.fieldShowing) { _, showing in
+-                if showing {
+-                    DispatchQueue.main.async { browser.askFocus() }
+-                } else {
+-                    handBack()
+-                }
+-            }
+-            .onChange(of: browser.activeID) { _, _ in handBack() }
+-            .animation(Motion.settle, value: browser.welcoming)
+-            .animation(Motion.settle, value: browser.newsShowing)
+-            .animation(Motion.settle, value: browser.iphoneAsking)
+-            .animation(Motion.settle, value: browser.reviewing)
+-            .animation(Motion.settle, value: browser.styling)
+-        .onAppear {
+-            watchKeys()
+-            browser.askFocus()
+-            // Over a page, the page has the keys from the start. Left with
+-            // the window, the Mac's keyboard navigation handed them to the
+-            // first button that takes them, Reload, ringed.
+-            handBack()
+-            // Addresses from other apps have somewhere to go from here on.
+-            Links.hand(to: browser)
+-            BookmarkMenu.shared.start(for: browser)
+-            Browsers.watchFrames()
+-        }
++    }
++
++    private func startWindow() {
++        watchKeys()
++        browser.askFocus()
++        // Over a page, the page has the keys from the start. Left with
++        // the window, the Mac's keyboard navigation handed them to the
++        // first button that takes them, Reload, ringed.
++        handBack()
++        // Addresses from other apps have somewhere to go from here on.
++        Links.hand(to: browser)
++        BookmarkMenu.shared.start(for: browser)
++        Browsers.watchFrames()
+     }
+ 
+     /// Give the keyboard back to the page once the field is done with it.
+diff --git a/Sources/Search/Settings.swift b/Sources/Search/Settings.swift
+index 5cdd38f..48bf5f6 100644
+--- a/Sources/Search/Settings.swift
++++ b/Sources/Search/Settings.swift
+@@ -144,10 +144,14 @@ struct SettingsPanel: View {
+     /// their own 14 to reach textInset.
+     static let listInset: CGFloat = textInset - 14
+ 
+-    var body: some View {
+-        Group {
+-            if asTab { tabbed } else { card }
+-        }
++    // A concrete body type breaks recursive opaque-type inference in Xcode 26.
++    private var panelLayout: AnyView {
++        if asTab { return AnyView(tabbed) }
++        return AnyView(card)
++    }
++
++    var body: AnyView {
++        AnyView(panelLayout
+         .onChange(of: browser.settingsFind) { _, _ in
+             if let tabID, browser.settingsQueries[tabID] == nil, found == nil { query = "" }
+             finding = true
+@@ -170,6 +174,7 @@ struct SettingsPanel: View {
+         }
+         .onAppear { if page == .whatsNew { sawNews() } }
+         .onChange(of: page) { _, page in if page == .whatsNew { sawNews() } }
++        )
+     }
+ 
+     /// Where this tab keeps how far down the section on screen was read:
