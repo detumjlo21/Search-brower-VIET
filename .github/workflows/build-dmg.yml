@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'vietnamese.patch'
+      - 'compiler-fix.patch'
       - '.github/workflows/build-dmg.yml'
 permissions:
   contents: read
@@ -30,6 +31,8 @@ jobs:
           git -C upstream checkout --detach FETCH_HEAD
           git -C upstream apply --check "$GITHUB_WORKSPACE/vietnamese.patch"
           git -C upstream apply "$GITHUB_WORKSPACE/vietnamese.patch"
+          git -C upstream apply --check "$GITHUB_WORKSPACE/compiler-fix.patch"
+          git -C upstream apply "$GITHUB_WORKSPACE/compiler-fix.patch"
       - name: Compile and ad-hoc-sign app
         shell: bash
         run: |
