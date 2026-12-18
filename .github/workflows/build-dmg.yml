@@ -1,0 +1,65 @@
+name: Build Search VI DMG (Apple Silicon)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'vietnamese.patch'
+      - '.github/workflows/build-dmg.yml'
+permissions:
+  contents: read
+concurrency:
+  group: search-vi-build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Vietnamese patch
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch pinned upstream source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/driceroland/Search.git
+          git -C upstream fetch --depth=1 origin 5bfd42636afaec978a17d26af5873ab0d2c44b5d
+          git -C upstream checkout --detach FETCH_HEAD
+          git -C upstream apply --check "$GITHUB_WORKSPACE/vietnamese.patch"
+          git -C upstream apply "$GITHUB_WORKSPACE/vietnamese.patch"
+      - name: Compile and ad-hoc-sign app
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd upstream
+          [[ "$(uname -m)" == arm64 ]]
+          xcodebuild -version
+          ./build-vi.sh
+          lipo -verify_arch arm64 "build/Search VI.app/Contents/MacOS/Search"
+          codesign --verify --deep --strict "build/Search VI.app"
+      - name: Build and verify DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/stage" "$GITHUB_WORKSPACE/dist"
+          ditto "upstream/build/Search VI.app" "$GITHUB_WORKSPACE/stage/Search VI.app"
+          ln -s /Applications "$GITHUB_WORKSPACE/stage/Applications"
+          hdiutil create -volname "Search VI" -srcfolder "$GITHUB_WORKSPACE/stage" -format UDZO -ov "$GITHUB_WORKSPACE/dist/Search-VI-M2-arm64.dmg"
+          hdiutil verify "$GITHUB_WORKSPACE/dist/Search-VI-M2-arm64.dmg"
+          MOUNT="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT" "$GITHUB_WORKSPACE/dist/Search-VI-M2-arm64.dmg"
+          trap 'hdiutil detach "$MOUNT" || true; rmdir "$MOUNT" || true' EXIT
+          codesign --verify --deep --strict "$MOUNT/Search VI.app"
+          lipo -verify_arch arm64 "$MOUNT/Search VI.app/Contents/MacOS/Search"
+          cd "$GITHUB_WORKSPACE/dist"
+          shasum -a 256 Search-VI-M2-arm64.dmg > SHA256SUMS.txt
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: Search-VI-M2-arm64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
